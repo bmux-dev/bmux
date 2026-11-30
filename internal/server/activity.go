@@ -81,10 +81,19 @@ func (s *pane) foregroundAgent() (string, error) {
 	return foregroundGroupCommandForShell(group, shellPid, agentMatch)
 }
 
+// Caller holds pane.mu. Records pane input so output suppressed by
+// inputEchoWindow is neither counted as autonomous work nor as silence.
+func (s *pane) noteInputLocked(now time.Time) {
+	s.lastInput = now
+	s.inputMasked = true
+}
+
 // Caller holds pane.mu. Records autonomous output for the agent sampler.
 func (s *pane) noteOutputLocked(now time.Time) {
 	if now.Sub(s.lastInput) > inputEchoWindow {
 		s.outputSeen = true
+	} else {
+		s.inputMasked = true
 	}
 }
 
@@ -103,13 +112,19 @@ func (s *pane) observeAgentLocked(detected string) {
 		s.activeSamples, s.quietSamples = 0, 0
 	}
 	output := s.outputSeen
-	s.outputSeen = false
+	masked := s.inputMasked
+	s.outputSeen, s.inputMasked = false, false
 	if s.detected == "" && !s.quietBlocks {
 		return
 	}
-	if output {
+	switch {
+	case output:
 		s.activeSamples, s.quietSamples = s.activeSamples+1, 0
-	} else {
+	case masked:
+		// Input masked output during this tick: don't treat echo as work,
+		// and don't mistake masked output for an agent going quiet.
+		s.activeSamples, s.quietSamples = 0, 0
+	default:
 		s.activeSamples, s.quietSamples = 0, s.quietSamples+1
 	}
 	settings := currentSettings()
@@ -294,7 +309,7 @@ func (s *pane) applyAgentReport(state, label string, resume []string, quietBlock
 	defer s.trackAgentLocked(s.agentViewLocked())
 	switch state {
 	case "clear":
-		s.agent, s.agentState, s.quietBlocks, s.attention, s.resume = "", "", false, false, nil
+		s.agent, s.agentState, s.quietBlocks, s.inputMasked, s.attention, s.resume = "", "", false, false, false, nil
 		return nil
 	case protocol.AgentWorking, protocol.AgentBlocked, protocol.AgentIdle:
 	default:
@@ -315,7 +330,7 @@ func (s *pane) applyAgentReport(state, label string, resume []string, quietBlock
 		// Treat the partial tick containing this report as active so a hook
 		// firing right after user input or right before a tick won't trip early.
 		s.activeSamples, s.quietSamples = 0, 0
-		s.outputSeen = true
+		s.outputSeen, s.inputMasked = true, false
 	}
 	switch {
 	case state == protocol.AgentWorking:

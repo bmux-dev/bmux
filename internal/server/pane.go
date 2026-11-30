@@ -56,15 +56,15 @@ type pane struct {
 	agentSeq     uint64      // agentSeqs value of the latest agent or state change
 	viewed       atomic.Bool // set under session.mu; read by emulator callbacks
 	// Agent sampler state; see activity.go.
-	detected                    string // foreground agent, "" when none
-	busy, outputSeen            bool
-	activeSamples, quietSamples int
-	lastInput                   time.Time
-	resume                      []string // reported resume command, or nil
-	clipboard                   string   // latest OSC 52 write, for attached clients
-	clipboardSeq                uint64   // its clipboardWrites number, 0 if none
-	graphics                    *graphics.Pane
-	graphicsOK                  atomic.Bool // some attached client can display images
+	detected                      string // foreground agent, "" when none
+	busy, outputSeen, inputMasked bool
+	activeSamples, quietSamples   int
+	lastInput                     time.Time
+	resume                        []string // reported resume command, or nil
+	clipboard                     string   // latest OSC 52 write, for attached clients
+	clipboardSeq                  uint64   // its clipboardWrites number, 0 if none
+	graphics                      *graphics.Pane
+	graphicsOK                    atomic.Bool // some attached client can display images
 	// agentHook runs the agent-blocked and agent-idle hooks; set by the
 	// session that owns the pane. Called under pane.mu.
 	agentHook func(state string)
@@ -263,7 +263,7 @@ func (s *pane) input(r protocol.Request) error {
 	if s.info.Exited && r.Op != "resize" {
 		return fmt.Errorf("pane shell has exited")
 	}
-	s.lastInput = time.Now()
+	s.noteInputLocked(time.Now())
 	// Conservative bounds audited against the pinned x/vt encoders.
 	reserve := 0
 	switch r.Op {
