@@ -506,3 +506,173 @@ func TestForegroundAgentSkipsIdleShell(t *testing.T) {
 		t.Fatalf("idle shell foregroundAgent() = (%q, %v), want (\"\", nil)", detected, err)
 	}
 }
+
+func TestQuietBlocksInfersBlockedMidTurnAndResumes(t *testing.T) {
+	var hookEvents []string
+	p := &pane{
+		agentHook: func(state string) { hookEvents = append(hookEvents, state) },
+	}
+	sample := func(output bool) {
+		if output {
+			p.noteOutputLocked(time.Now())
+		}
+		p.observeAgentLocked("agy")
+	}
+	state := func() protocol.PaneActivity {
+		a, _ := p.activityLocked(1)
+		return a
+	}
+	resume := []string{"agy", "--resume", "conv-1"}
+
+	// 1. Grace tick on working report: first sample consumes the grace outputSeen=true,
+	// first quiet sample doesn't trip, second quiet sample trips to blocked.
+	if err := p.applyAgentReport(protocol.AgentWorking, "agy", resume, true); err != nil {
+		t.Fatal(err)
+	}
+	seq0 := state().Seq
+	sample(false) // consumes grace outputSeen
+	if got := state(); got.State != protocol.AgentWorking || got.Attention || got.Seq != seq0 {
+		t.Fatalf("grace tick changed state: %+v", got)
+	}
+	sample(false) // quietSamples = 1
+	if got := state(); got.State != protocol.AgentWorking || got.Attention {
+		t.Fatalf("one quiet sample tripped blocked: %+v", got)
+	}
+	sample(false) // quietSamples = 2 -> blocked
+	got := state()
+	if got.State != protocol.AgentBlocked || !got.Attention || got.Seq <= seq0 || got.Agent != "agy" {
+		t.Fatalf("expected inferred blocked with attention: %+v (prev seq %d)", got, seq0)
+	}
+	if !reflect.DeepEqual(hookEvents, []string{"blocked"}) {
+		t.Fatalf("agentHook events = %v, want [blocked]", hookEvents)
+	}
+	seqBlocked := got.Seq
+
+	// 2. Viewing clears Attention while keeping State: AgentBlocked.
+	p.viewed.Store(true)
+	p.mu.Lock()
+	p.attention = false
+	p.mu.Unlock()
+	if got := state(); got.State != protocol.AgentBlocked || got.Attention {
+		t.Fatalf("viewed blocked pane: %+v", got)
+	}
+	p.viewed.Store(false)
+
+	// 3. A single stray redraw or output within inputEchoWindow keeps blocked.
+	p.lastInput = time.Now()
+	sample(true)
+	sample(true)
+	if got := state(); got.State != protocol.AgentBlocked {
+		t.Fatalf("input echo cleared blocked: %+v", got)
+	}
+	p.lastInput = time.Time{}
+	sample(true)
+	sample(false)
+	if got := state(); got.State != protocol.AgentBlocked {
+		t.Fatalf("single stray redraw cleared blocked: %+v", got)
+	}
+
+	// 4. Sustained output (busySamples = 2) returns to working and keeps quietBlocks active.
+	sample(true)
+	sample(true)
+	got = state()
+	if got.State != protocol.AgentWorking || got.Attention || got.Seq <= seqBlocked {
+		t.Fatalf("sustained output did not resume working: %+v (blocked seq %d)", got, seqBlocked)
+	}
+	if !p.quietBlocks {
+		t.Fatal("quietBlocks should stay active after resuming working")
+	}
+	// Another quiet pause transitions to blocked again.
+	sample(false)
+	sample(false)
+	if got := state(); got.State != protocol.AgentBlocked || !got.Attention {
+		t.Fatalf("subsequent quiet pause did not block again: %+v", got)
+	}
+
+	// 5. A new quietBlocks working report (e.g. PostToolUse) immediately returns blocked to working.
+	if err := p.applyAgentReport(protocol.AgentWorking, "agy", resume, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got.State != protocol.AgentWorking || got.Attention {
+		t.Fatalf("PostToolUse did not immediately return to working: %+v", got)
+	}
+
+	// Transition back to inferred blocked, clear attention as if user glanced, then Stop -> idle.
+	sample(false)
+	sample(false)
+	sample(false)
+	if got := state(); got.State != protocol.AgentBlocked {
+		t.Fatalf("expected blocked before Stop: %+v", got)
+	}
+	p.mu.Lock()
+	p.attention = false
+	p.mu.Unlock()
+
+	// 6. Stop (idle) returns to idle, clears quietBlocks, and raises attention when unseen.
+	if err := p.applyAgentReport(protocol.AgentIdle, "agy", resume, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got.State != protocol.AgentIdle || !got.Attention {
+		t.Fatalf("Stop from inferred blocked: %+v", got)
+	}
+	if p.quietBlocks {
+		t.Fatal("Stop did not clear quietBlocks")
+	}
+	sample(false)
+	sample(false)
+	if got := state(); got.State != protocol.AgentIdle {
+		t.Fatalf("quiet samples after Stop changed state: %+v", got)
+	}
+
+	// 7. Explicit blocked clears quietBlocks so sustained output does not auto-clear it.
+	if err := p.applyAgentReport(protocol.AgentWorking, "agy", resume, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.applyAgentReport(protocol.AgentBlocked, "agy", resume, false); err != nil {
+		t.Fatal(err)
+	}
+	if p.quietBlocks {
+		t.Fatal("explicit blocked did not clear quietBlocks")
+	}
+	sample(true)
+	sample(true)
+	if got := state(); got.State != protocol.AgentBlocked {
+		t.Fatalf("sustained output cleared explicit blocked: %+v", got)
+	}
+
+	// 8. Foreground agent exit clears quietBlocks along with the report.
+	if err := p.applyAgentReport(protocol.AgentWorking, "agy", resume, true); err != nil {
+		t.Fatal(err)
+	}
+	p.observeAgentLocked("")
+	if p.quietBlocks {
+		t.Fatal("foreground exit did not clear quietBlocks")
+	}
+	if a, ok := p.activityLocked(1); ok {
+		t.Fatalf("agent exit left activity: %+v", a)
+	}
+
+	// 9. Protocol round-trip sets quietBlocks on the pane, and
+	// 10. sampleAgents() still transitions a quietBlocks pane when agents.detect = false.
+	srv, s := viewportSession(t)
+	useConfig(t, srv, "[agents]\ndetect = false\n")
+	if r := srv.request(protocol.Request{
+		Op: "agent-report", Name: "view", SessionID: s.id, PaneID: 1,
+		Kind: protocol.AgentWorking, Text: "agy", Args: resume, QuietBlocks: true,
+	}); r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	pane1 := s.panes[1]
+	pane1.mu.Lock()
+	qb := pane1.quietBlocks
+	pane1.mu.Unlock()
+	if !qb {
+		t.Fatal("protocol agent-report with QuietBlocks=true did not set pane.quietBlocks")
+	}
+	s.sampleAgents() // consumes grace tick
+	s.sampleAgents() // quietSamples = 1
+	s.sampleAgents() // quietSamples = 2 -> blocked
+	if got := activity(t, s)[1]; got.State != protocol.AgentBlocked || !got.Attention || got.Agent != "agy" {
+		t.Fatalf("sampleAgents with detect=false did not infer blocked: %+v", got)
+	}
+}

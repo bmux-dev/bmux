@@ -19,12 +19,13 @@ const hookScriptName = "bmux-agent-state.sh"
 
 // hookAgent is an agent whose integration is hook table entries plus a script.
 type hookAgent struct {
-	name     string
-	version  int
-	settings string   // the JSON file holding the hooks table, in the config dir
-	events   []string // events whose hooks run the script
-	states   func(event hookEvent) string
-	resume   func(session string) []string
+	name        string
+	version     int
+	settings    string   // the JSON file holding the hooks table, in the config dir
+	events      []string // events whose hooks run the script
+	quietBlocks bool     // infer blocked from mid-turn output silence while working
+	states      func(event hookEvent) string
+	resume      func(session string) []string
 }
 
 func (h hookAgent) script(dir string) string { return filepath.Join(dir, "hooks", hookScriptName) }
@@ -111,10 +112,12 @@ type hookEvent struct {
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 // Report is what a hook tells bmux: a `bmux agent` state, the sidebar label,
-// and the command that resumes this exact session (nil when unknown).
+// the command that resumes this exact session (nil when unknown), and whether
+// mid-turn quiet output should transition working to blocked.
 type Report struct {
 	State, Label string
 	Resume       []string
+	QuietBlocks  bool
 }
 
 // HookReport turns a hook event read from input into a report for agent.
@@ -145,7 +148,7 @@ func HookReport(agent string, input io.Reader) (Report, bool) {
 	if state == "" {
 		return Report{}, false
 	}
-	r := Report{State: state, Label: agent}
+	r := Report{State: state, Label: agent, QuietBlocks: h.quietBlocks && state == "working"}
 	if state != "clear" && sessionID.MatchString(event.Session) {
 		r.Resume = h.resume(event.Session)
 	}

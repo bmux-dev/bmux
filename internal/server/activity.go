@@ -96,6 +96,7 @@ func (s *pane) observeAgentLocked(detected string) {
 		// The recognized agent left the foreground: its reports are stale.
 		if detected == "" && s.detected != "" {
 			s.agent, s.agentState, s.resume = "", "", nil
+			s.quietBlocks = false
 		}
 		s.detected = detected
 		s.busy = false
@@ -103,7 +104,7 @@ func (s *pane) observeAgentLocked(detected string) {
 	}
 	output := s.outputSeen
 	s.outputSeen = false
-	if s.detected == "" {
+	if s.detected == "" && !s.quietBlocks {
 		return
 	}
 	if output {
@@ -112,6 +113,19 @@ func (s *pane) observeAgentLocked(detected string) {
 		s.activeSamples, s.quietSamples = 0, s.quietSamples+1
 	}
 	settings := currentSettings()
+	if s.quietBlocks {
+		switch {
+		case s.agentState == protocol.AgentWorking && s.quietSamples >= settings.quietSamples:
+			s.agentState = protocol.AgentBlocked
+			s.noteAttentionLocked()
+		case s.agentState == protocol.AgentBlocked && s.activeSamples >= settings.busySamples:
+			s.agentState = protocol.AgentWorking
+			s.attention = false
+		}
+	}
+	if s.detected == "" {
+		return
+	}
 	switch {
 	case !s.busy && s.activeSamples >= settings.busySamples:
 		s.busy = true
@@ -144,9 +158,7 @@ func (s *session) watchAgents() {
 }
 
 func (s *session) sampleAgents() {
-	if !currentSettings().detect {
-		return
-	}
+	detect := currentSettings().detect
 	s.mu.Lock()
 	panes := make([]*pane, 0, len(s.panes))
 	for _, p := range s.panes {
@@ -156,13 +168,18 @@ func (s *session) sampleAgents() {
 	for _, p := range panes {
 		p.mu.Lock()
 		exited := p.info.Exited
+		quietBlocks := p.quietBlocks
+		detected := p.detected
 		p.mu.Unlock()
-		if exited {
+		if exited || (!detect && !quietBlocks) {
 			continue
 		}
-		detected, err := p.foregroundAgent()
-		if err != nil {
-			continue // keep the last sample; the shell may be starting or gone
+		if detect {
+			var err error
+			detected, err = p.foregroundAgent()
+			if err != nil {
+				continue // keep the last sample; the shell may be starting or gone
+			}
 		}
 		p.mu.Lock()
 		p.observeAgentLocked(detected)
@@ -261,6 +278,10 @@ func validateResume(argv []string) error {
 // pane needs attention; starting new work means it no longer waits on anyone.
 // A resume command, when given, replaces the one saved for restarts.
 func (s *pane) reportAgent(state, label string, resume []string) error {
+	return s.applyAgentReport(state, label, resume, false)
+}
+
+func (s *pane) applyAgentReport(state, label string, resume []string, quietBlocks bool) error {
 	label = strings.TrimSpace(label)
 	if err := validateAgentLabel(label); err != nil {
 		return err
@@ -273,7 +294,7 @@ func (s *pane) reportAgent(state, label string, resume []string) error {
 	defer s.trackAgentLocked(s.agentViewLocked())
 	switch state {
 	case "clear":
-		s.agent, s.agentState, s.attention, s.resume = "", "", false, nil
+		s.agent, s.agentState, s.quietBlocks, s.attention, s.resume = "", "", false, false, nil
 		return nil
 	case protocol.AgentWorking, protocol.AgentBlocked, protocol.AgentIdle:
 	default:
@@ -287,8 +308,15 @@ func (s *pane) reportAgent(state, label string, resume []string) error {
 	if len(resume) > 0 {
 		s.resume = append([]string(nil), resume...)
 	}
-	finished := s.agentState == protocol.AgentWorking && state == protocol.AgentIdle
+	finished := (s.agentState == protocol.AgentWorking || s.quietBlocks) && state == protocol.AgentIdle
 	s.agentState = state
+	s.quietBlocks = state == protocol.AgentWorking && quietBlocks
+	if s.quietBlocks {
+		// Treat the partial tick containing this report as active so a hook
+		// firing right after user input or right before a tick won't trip early.
+		s.activeSamples, s.quietSamples = 0, 0
+		s.outputSeen = true
+	}
 	switch {
 	case state == protocol.AgentWorking:
 		s.attention = false
@@ -376,6 +404,10 @@ func (s *session) setViewing(viewing bool) {
 }
 
 func (s *session) reportAgent(paneID int, state, label string, resume []string) error {
+	return s.applyAgentReport(paneID, state, label, resume, false)
+}
+
+func (s *session) applyAgentReport(paneID int, state, label string, resume []string, quietBlocks bool) error {
 	s.mu.Lock()
 	if s.stopped || s.stopping.Load() {
 		s.mu.Unlock()
@@ -386,7 +418,7 @@ func (s *session) reportAgent(paneID int, state, label string, resume []string) 
 	if p == nil {
 		return fmt.Errorf("pane not found")
 	}
-	return p.reportAgent(state, label, resume)
+	return p.applyAgentReport(state, label, resume, quietBlocks)
 }
 
 // Caller holds session.mu. Panes are listed window by window, each in layout

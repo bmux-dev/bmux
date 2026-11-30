@@ -68,6 +68,11 @@ type Request struct {
 	PaneIndex int `json:"pane_index,omitempty"`
 	// Args is the command an agent reports for resuming its conversation.
 	Args []string `json:"args,omitempty"`
+	// QuietBlocks marks a working agent-report from an integration without a
+	// permission hook: if the pane goes quiet for agents.waiting-after while
+	// working, the server marks it blocked until output resumes or a new report
+	// arrives.
+	QuietBlocks bool `json:"quiet_blocks,omitempty"`
 	// IfSeq makes send-input conditional: it is refused unless the pane's
 	// agent seq still equals it. 0 sends unconditionally.
 	IfSeq uint64 `json:"if_seq,omitempty"`

@@ -284,7 +284,11 @@ hook tables; Antigravity (`agy`, in `~/.gemini/config/hooks.json`) uses
 top-level named hook entries (`bmux-agent-state`) covering flat
 `SessionStart`/`PreInvocation`/`Stop` lists and matcher-grouped `PostToolUse`,
 with its wrapper script printing `{}` to satisfy Antigravity's JSON stdout
-contract. Each script hands the event on stdin to `bmux integration hook
+contract. Because Antigravity lacks a permission/notification hook, its
+`working` reports set `quiet_blocks` on `agent-report`, so `observeAgentLocked`
+transitions the pane to `blocked` after `agents.waiting-after` of output
+silence and back to `working` when output resumes. Each script hands the event
+on stdin to `bmux integration hook
 AGENT`, where `HookReport` maps events to states in Go, so the script stays
 trivial and needs no jq. The hook path never prints anything extra, never starts
 a server and always exits 0.
