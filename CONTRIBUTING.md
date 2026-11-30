@@ -4,7 +4,7 @@ Thank you for contributing to `bmux`!
 
 ## Getting started
 
-**Prerequisites:** Go **1.27.3+** (and Node.js if previewing the docs site).
+**Prerequisites:** Go **1.26+** (and Node.js if previewing the docs site).
 
 ```sh
 gofmt -l .

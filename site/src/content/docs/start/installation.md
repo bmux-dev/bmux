@@ -34,7 +34,7 @@ running, `bmux restart` switches it to the new version.
 brew install --cask bmux-dev/tap/bmux
 ```
 
-**With Go 1.27.3+** instead:
+**With Go 1.26+** instead:
 
 ```sh
 go install github.com/bmux-dev/bmux/cmd/bmux@latest
