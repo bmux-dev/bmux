@@ -229,7 +229,7 @@ func (s *pane) send(id int, ifSeq uint64, input []protocol.Input) (protocol.Pane
 	if reserve > protocol.MaxInputBytes {
 		return a, fmt.Errorf("input too large; entire request rejected")
 	}
-	s.lastInput = time.Now()
+	s.noteInputLocked(time.Now())
 	if err := s.bridge.beginUserInput(reserve); err != nil {
 		return a, err
 	}

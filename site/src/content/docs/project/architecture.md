@@ -214,9 +214,11 @@ Query errors keep the previous sample.
 
 Without a report, state comes from output timing. `apply` marks output unless
 it arrives within `inputEchoWindow` of any pane input (keys, paste, mouse,
-focus, resize). Two consecutive samples with output make a detected agent
-working; two without return it to idle and, if unseen, set attention. Reports
-override timing. A detected agent leaving the foreground drops its reports.
+focus, resize); ticks masked by recent input without later autonomous output are
+treated as inconclusive so echo neither starts work nor counts as silence. Two
+consecutive samples with output make a detected agent working; two without
+return it to idle and, if unseen, set attention. Reports override timing. A
+detected agent leaving the foreground drops its reports.
 
 `agentViewLocked` is the agent and state a pane shows (reports over the
 sampled agent and its timing). `reportAgent` and `observeAgentLocked` capture

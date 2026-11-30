@@ -676,3 +676,105 @@ func TestQuietBlocksInfersBlockedMidTurnAndResumes(t *testing.T) {
 		t.Fatalf("sampleAgents with detect=false did not infer blocked: %+v", got)
 	}
 }
+
+func TestTypingWhileWorkingDoesNotMarkQuietOrBlocked(t *testing.T) {
+	var hookEvents []string
+	p := &pane{
+		agentHook: func(state string) { hookEvents = append(hookEvents, state) },
+	}
+	state := func() protocol.PaneActivity {
+		a, _ := p.activityLocked(1)
+		return a
+	}
+
+	// a. Typing while agy is working (quietBlocks) masks output within inputEchoWindow
+	// without counting those ticks as silence.
+	if err := p.applyAgentReport(protocol.AgentWorking, "agy", []string{"agy", "--resume", "conv-1"}, true); err != nil {
+		t.Fatal(err)
+	}
+	p.observeAgentLocked("agy") // consumes grace outputSeen
+	for range 4 {
+		now := time.Now()
+		p.noteInputLocked(now)
+		p.noteOutputLocked(now.Add(100 * time.Millisecond))
+		p.observeAgentLocked("agy")
+		if got := state(); got.State != protocol.AgentWorking || got.Attention {
+			t.Fatalf("typing while working transitioned to %+v", got)
+		}
+	}
+	if len(hookEvents) != 0 {
+		t.Fatalf("unexpected hook events while typing: %v", hookEvents)
+	}
+
+	// b. Once typing stops, autonomous output keeps agy working, and clean quiet
+	// ticks still detect a genuine mid-turn block.
+	p.noteOutputLocked(p.lastInput.Add(inputEchoWindow * 2))
+	p.observeAgentLocked("agy")
+	if got := state(); got.State != protocol.AgentWorking || got.Attention {
+		t.Fatalf("autonomous output after typing did not keep working: %+v", got)
+	}
+	p.observeAgentLocked("agy")
+	p.observeAgentLocked("agy")
+	if got := state(); got.State != protocol.AgentBlocked || !got.Attention {
+		t.Fatalf("clean quiet ticks after typing stopped did not block: %+v", got)
+	}
+	if !reflect.DeepEqual(hookEvents, []string{"blocked"}) {
+		t.Fatalf("agentHook events = %v, want [blocked]", hookEvents)
+	}
+
+	// d. Typing while blocked does not clear blocked.
+	for range 4 {
+		now := time.Now()
+		p.noteInputLocked(now)
+		p.noteOutputLocked(now.Add(100 * time.Millisecond))
+		p.observeAgentLocked("agy")
+		if got := state(); got.State != protocol.AgentBlocked {
+			t.Fatalf("typing while blocked cleared blocked: %+v", got)
+		}
+	}
+
+	// c. Autonomous output arriving after input in the same tick still counts as active output.
+	for range 2 {
+		now := time.Now()
+		p.noteInputLocked(now)
+		p.noteOutputLocked(now.Add(inputEchoWindow * 2))
+		p.observeAgentLocked("agy")
+	}
+	if got := state(); got.State != protocol.AgentWorking || got.Attention {
+		t.Fatalf("autonomous output after input in same tick did not resume working: %+v", got)
+	}
+
+	// e. Unhooked detected agents stay working while user types, and stay idle if already idle.
+	u := &pane{}
+	u.noteOutputLocked(time.Now())
+	u.observeAgentLocked("opencode")
+	u.noteOutputLocked(time.Now())
+	u.observeAgentLocked("opencode")
+	if got, _ := u.activityLocked(1); got.State != protocol.AgentWorking {
+		t.Fatalf("unhooked agent did not become working: %+v", got)
+	}
+	for range 4 {
+		now := time.Now()
+		u.noteInputLocked(now)
+		u.noteOutputLocked(now.Add(100 * time.Millisecond))
+		u.observeAgentLocked("opencode")
+		if got, _ := u.activityLocked(1); got.State != protocol.AgentWorking {
+			t.Fatalf("typing while unhooked agent working flipped state: %+v", got)
+		}
+	}
+	// Clean quiet ticks return unhooked agent to idle; typing while idle keeps it idle.
+	u.observeAgentLocked("opencode")
+	u.observeAgentLocked("opencode")
+	if got, _ := u.activityLocked(1); got.State != protocol.AgentIdle {
+		t.Fatalf("clean quiet ticks did not return unhooked agent to idle: %+v", got)
+	}
+	for range 4 {
+		now := time.Now()
+		u.noteInputLocked(now)
+		u.noteOutputLocked(now.Add(100 * time.Millisecond))
+		u.observeAgentLocked("opencode")
+		if got, _ := u.activityLocked(1); got.State != protocol.AgentIdle {
+			t.Fatalf("typing while unhooked agent idle started working: %+v", got)
+		}
+	}
+}
