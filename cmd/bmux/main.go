@@ -315,19 +315,22 @@ func reportAgent(socket string, args []string) error {
 	if len(args) == 2 {
 		label = args[1]
 	}
-	return sendAgentReport(socket, args[0], label, resume)
+	return sendAgentReport(socket, args[0], label, resume, false)
 }
 
 // sendAgentReport reports for the pane this process runs in, identified by
 // the environment bmux gives every pane.
-func sendAgentReport(socket, state, label string, resume []string) error {
+func sendAgentReport(socket, state, label string, resume []string, quietBlocks bool) error {
 	session := os.Getenv("BMUX_SESSION")
 	if session == "" {
 		return fmt.Errorf("not inside a bmux pane")
 	}
 	sessionID, _ := strconv.ParseUint(os.Getenv("BMUX_SESSION_ID"), 10, 64)
 	paneID, _ := strconv.Atoi(os.Getenv("BMUX_PANE"))
-	_, err := client.Request(socket, protocol.Request{Op: "agent-report", Name: session, SessionID: sessionID, PaneID: paneID, Kind: state, Text: label, Args: resume})
+	_, err := client.Request(socket, protocol.Request{
+		Op: "agent-report", Name: session, SessionID: sessionID, PaneID: paneID,
+		Kind: state, Text: label, Args: resume, QuietBlocks: quietBlocks,
+	})
 	return err
 }
 

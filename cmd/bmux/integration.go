@@ -17,7 +17,7 @@ const integrationUsage = "usage: bmux integration status [AGENT] | install [AGEN
 func runIntegration(socket string, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 2 && args[0] == "hook" {
 		if report, ok := integration.HookReport(args[1], stdin); ok {
-			_ = sendAgentReport(socket, report.State, report.Label, report.Resume)
+			_ = sendAgentReport(socket, report.State, report.Label, report.Resume, report.QuietBlocks)
 		}
 		return nil
 	}

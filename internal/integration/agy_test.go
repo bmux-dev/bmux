@@ -150,22 +150,22 @@ func TestAgyHookEventsBecomeReports(t *testing.T) {
 	}{
 		{
 			fmt.Sprintf(`{"hookEventName":"SessionStart","conversationId":%q}`, cid),
-			Report{"idle", "agy", []string{"agy", "--resume", cid}},
+			Report{State: "idle", Label: "agy", Resume: []string{"agy", "--resume", cid}},
 			true,
 		},
 		{
 			fmt.Sprintf(`{"hookEventName":"PreInvocation","conversationId":%q}`, cid),
-			Report{"working", "agy", []string{"agy", "--resume", cid}},
+			Report{State: "working", Label: "agy", Resume: []string{"agy", "--resume", cid}, QuietBlocks: true},
 			true,
 		},
 		{
 			fmt.Sprintf(`{"hookEventName":"PostToolUse","conversationId":%q}`, cid),
-			Report{"working", "agy", []string{"agy", "--resume", cid}},
+			Report{State: "working", Label: "agy", Resume: []string{"agy", "--resume", cid}, QuietBlocks: true},
 			true,
 		},
 		{
 			fmt.Sprintf(`{"hookEventName":"PermissionRequest","conversationId":%q}`, cid),
-			Report{"blocked", "agy", []string{"agy", "--resume", cid}},
+			Report{State: "blocked", Label: "agy", Resume: []string{"agy", "--resume", cid}},
 			true,
 		},
 		{

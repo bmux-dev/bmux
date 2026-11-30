@@ -149,17 +149,18 @@ func TestHookEventsBecomeReports(t *testing.T) {
 		want         Report
 		ok           bool
 	}{
-		{"claude", `{"hook_event_name":"SessionStart","session_id":"3f2a-b9"}`, Report{"idle", "claude", []string{"claude", "--resume", "3f2a-b9"}}, true},
-		{"claude", `{"hook_event_name":"UserPromptSubmit","session_id":"s1"}`, Report{"working", "claude", []string{"claude", "--resume", "s1"}}, true},
-		{"claude", `{"hook_event_name":"PermissionRequest","session_id":"s1"}`, Report{"blocked", "claude", []string{"claude", "--resume", "s1"}}, true},
+		{"claude", `{"hook_event_name":"SessionStart","session_id":"3f2a-b9"}`, Report{State: "idle", Label: "claude", Resume: []string{"claude", "--resume", "3f2a-b9"}}, true},
+		{"claude", `{"hook_event_name":"UserPromptSubmit","session_id":"s1"}`, Report{State: "working", Label: "claude", Resume: []string{"claude", "--resume", "s1"}}, true},
+		{"claude", `{"hook_event_name":"PermissionRequest","session_id":"s1"}`, Report{State: "blocked", Label: "claude", Resume: []string{"claude", "--resume", "s1"}}, true},
 		{"claude", `{"hook_event_name":"Notification","notification_type":"permission_prompt"}`, Report{State: "blocked", Label: "claude"}, true},
 		{"claude", `{"hook_event_name":"Notification","notification_type":"idle_prompt"}`, Report{}, false},
-		{"claude", `{"hook_event_name":"PostToolUse","session_id":"s1"}`, Report{"working", "claude", []string{"claude", "--resume", "s1"}}, true},
+		{"claude", `{"hook_event_name":"PostToolUse","session_id":"s1"}`, Report{State: "working", Label: "claude", Resume: []string{"claude", "--resume", "s1"}}, true},
 		{"claude", `{"hook_event_name":"Stop","session_id":"$(rm -rf ~)"}`, Report{State: "idle", Label: "claude"}, true},
 		{"claude", `{"hook_event_name":"SessionEnd","session_id":"s1"}`, Report{State: "clear", Label: "claude"}, true},
 		{"claude", `{"hook_event_name":"SubagentStop"}`, Report{}, false},
-		{"codex", `{"hook_event_name":"Interrupt","session_id":"thr_1"}`, Report{"idle", "codex", []string{"codex", "resume", "thr_1"}}, true},
-		{"codex", `{"hook_event_name":"PermissionRequest","session_id":"thr_1"}`, Report{"blocked", "codex", []string{"codex", "resume", "thr_1"}}, true},
+		{"codex", `{"hook_event_name":"Interrupt","session_id":"thr_1"}`, Report{State: "idle", Label: "codex", Resume: []string{"codex", "resume", "thr_1"}}, true},
+		{"codex", `{"hook_event_name":"PermissionRequest","session_id":"thr_1"}`, Report{State: "blocked", Label: "codex", Resume: []string{"codex", "resume", "thr_1"}}, true},
+		{"codex", `{"hook_event_name":"PostToolUse","session_id":"thr_1"}`, Report{State: "working", Label: "codex", Resume: []string{"codex", "resume", "thr_1"}}, true},
 		{"claude", `not json`, Report{}, false},
 		{"gemini", `{"hook_event_name":"Stop"}`, Report{}, false},
 	} {

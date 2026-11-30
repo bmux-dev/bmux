@@ -219,7 +219,7 @@ func (s *Server) request(r protocol.Request) protocol.Response {
 			result.Error = "session not found"
 			break
 		}
-		if err := item.reportAgent(r.PaneID, r.Kind, r.Text, r.Args); err != nil {
+		if err := item.applyAgentReport(r.PaneID, r.Kind, r.Text, r.Args, r.QuietBlocks); err != nil {
 			result.Error = err.Error()
 		}
 	case "reload-config":

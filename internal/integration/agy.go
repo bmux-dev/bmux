@@ -13,7 +13,9 @@ import (
 // Antigravity hooks live in ~/.gemini/config/hooks.json under top-level named
 // hook entries. SessionStart, PreInvocation, and Stop use flat handler arrays,
 // while PostToolUse wraps handlers inside matcher groups. Every command hook
-// must emit a valid JSON object on stdout.
+// must emit a valid JSON object on stdout. Antigravity has no PermissionRequest
+// or Notification hook, so working reports enable quietBlocks for mid-turn
+// prompts and approvals.
 
 const (
 	agyHookName  = "bmux-agent-state"
@@ -22,10 +24,11 @@ const (
 )
 
 var agyHook = hookAgent{
-	name:     "agy",
-	version:  agyVersion,
-	settings: agyHooksFile,
-	events:   []string{"SessionStart", "PreInvocation", "PostToolUse", "Stop"},
+	name:        "agy",
+	version:     agyVersion,
+	settings:    agyHooksFile,
+	events:      []string{"SessionStart", "PreInvocation", "PostToolUse", "Stop"},
+	quietBlocks: true,
 	states: func(e hookEvent) string {
 		switch e.Event {
 		case "PreInvocation", "PostToolUse":

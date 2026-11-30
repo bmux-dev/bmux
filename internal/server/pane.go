@@ -51,6 +51,7 @@ type pane struct {
 	epoch        uint64
 	agent        string      // self-reported label; "" when no agent reported
 	agentState   string      // protocol.Agent* or ""
+	quietBlocks  bool        // infer blocked from output silence while working
 	attention    bool        // unseen bell, notification, block or finished turn
 	agentSeq     uint64      // agentSeqs value of the latest agent or state change
 	viewed       atomic.Bool // set under session.mu; read by emulator callbacks
