@@ -8,7 +8,7 @@ sidebar:
 Issues and pull requests are welcome. For bugs, include your OS, terminal
 emulator, `bmux version`, and steps to reproduce.
 
-Build from a checkout (requires **Go 1.27.3+**) and run the checks:
+Build from a checkout (requires **Go 1.26+**) and run the checks:
 
 ```sh
 gofmt -l .
