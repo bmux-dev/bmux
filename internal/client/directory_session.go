@@ -52,6 +52,10 @@ func sessionIn(sessions []protocol.Session, dir string) string {
 }
 
 func createDirectorySession(socket, cwd string, sessions []protocol.Session) (string, error) {
+	return createDirectorySessionSized(socket, cwd, 0, 0, sessions)
+}
+
+func createDirectorySessionSized(socket, cwd string, width, height int, sessions []protocol.Session) (string, error) {
 	used := make(map[string]bool, len(sessions))
 	for _, s := range sessions {
 		used[s.Name] = true
@@ -62,7 +66,7 @@ func createDirectorySession(socket, cwd string, sessions []protocol.Session) (st
 		if used[name] {
 			continue
 		}
-		r, err := Request(socket, protocol.Request{Op: "create", Name: name, Dir: cwd})
+		r, err := Request(socket, protocol.Request{Op: "create", Name: name, Dir: cwd, Width: width, Height: height})
 		if err == nil {
 			return name, nil
 		}

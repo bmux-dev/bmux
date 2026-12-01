@@ -255,7 +255,7 @@ func (u *ui) sidebarKey(e *tcell.EventKey) {
 	case tcell.KeyEnter, tcell.KeyRight:
 		u.openSidebarRow()
 	case tcell.KeyRune:
-		if e.Modifiers() != tcell.ModNone {
+		if e.Modifiers()&(tcell.ModCtrl|tcell.ModAlt) != 0 {
 			return
 		}
 		switch e.Rune() {
@@ -269,6 +269,8 @@ func (u *ui) sidebarKey(e *tcell.EventKey) {
 			u.deleteSidebarRow()
 		case 'n':
 			u.openProjects()
+		case 'N':
+			u.openHomeSession()
 		}
 	}
 }

@@ -182,6 +182,8 @@ func (u *ui) run(action string, now time.Time) {
 		u.openPicker()
 	case "new-session":
 		u.openProjects()
+	case "new-home-session":
+		u.openHomeSession()
 	case "last-session":
 		if u.previous != "" {
 			if err := u.switchTo(u.previous); err != nil {

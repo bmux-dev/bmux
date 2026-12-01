@@ -1203,7 +1203,7 @@ func (u *ui) draw() {
 	} else if u.view.active {
 		footer = "Scrollback: hjkl w b 0 $ g G move · [ ] prompts · v V Ctrl-v select · y copy · / ? search · n N next · Esc back"
 	} else if u.sidebarFocus {
-		footer = "Sidebar: j/k select · Enter/l open · d delete · Esc back · n new session"
+		footer = "Sidebar: j/k select · Enter/l open · d delete · Esc back · n new · N home"
 	} else if u.help {
 		footer = "Keys: j/k or arrows scroll · any other key closes"
 	} else if u.integrations.open {

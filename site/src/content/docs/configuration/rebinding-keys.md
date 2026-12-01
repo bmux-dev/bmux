@@ -43,7 +43,7 @@ letters are the same as Ctrl letters in most terminals.
 | `new-window`, `close-window`, `rename-window` | prefix `c`, `&`, `R` | New window in the focused pane's directory; close asks first if a program is running |
 | `next-window` / `previous-window`, `last-window` | prefix `]` / `[`, `tab` | |
 | `select-window-1` … `select-window-9` | prefix `1` … `9` | |
-| `sessions`, `new-session`, `last-session` | prefix `s`, `n`, `p` | `new-session` opens the [popup](/bmux/guides/project-picker/) that finds a project's session or creates one |
+| `sessions`, `new-session`, `new-home-session`, `last-session` | prefix `s`, `n`, `N`, `p` | `new-session` opens the [popup](/bmux/guides/project-picker/) that finds a project's session or creates one; `new-home-session` immediately creates a fresh session in `~` |
 | `previous-session` / `next-session` | prefix `(` / `)` | |
 | `detach`, `copy`, `scrollback`, `search-scrollback` | prefix `d`, `y`, `v`, `/` | `scrollback` opens the [keyboard scrollback](/bmux/guides/selection-scrollback/#keyboard-scrollback) view; `search-scrollback` opens it with a search prompt |
 | `scroll-up` / `scroll-down` | root `S-pageup` / `S-pagedown` | Ten lines of history |
@@ -62,7 +62,7 @@ A key can run a shell command instead of an action, like tmux's
 [keys.prefix]
 "g" = "run-shell bmux split -h -- lazygit"   # lazygit in a new split
 "T" = "run-shell make test"                   # the last line shows in the notice box
-"N" = 'run-shell bmux new-window -c "$BMUX_PANE_PATH" -- nvim'
+"V" = 'run-shell bmux new-window -c "$BMUX_PANE_PATH" -- nvim'
 "L" = "run-shell bmux pipe-pane -o 'cat >> ~/${BMUX_SESSION}-${BMUX_PANE}.log'"  # toggle logging
 ```
 
