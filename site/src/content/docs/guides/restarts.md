@@ -17,11 +17,17 @@ a crash or a reboot, restores them before accepting clients:
   conversation in that directory: `agy --continue`, `claude --continue`,
   `codex resume --last`, `opencode --continue`, `omp --continue`, `pi --continue`.
   When two panes would continue the same agent in the same directory, only the first does;
-  the other gets a shell, so one conversation never opens twice.
+  the other gets a shell, so one conversation never opens twice;
+- programs supporting [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume/) (Program
+  Resume Protocol), which report a resume command and optional working
+  directory authenticated with the pane's `OSC7577_TOKEN`. On restart, bmux opens
+  a fresh shell in that directory and runs the reported command; control this
+  with `restore.osc7577` and `restore.osc7577-allow` in
+  [config.toml](/bmux/configuration/config-file/).
 
-Nothing else that was running comes back: no scrollback, no editors, servers
-or other programs. Resumed agents are new processes reopening their saved
-conversation, not the processes that were running.
+Nothing else that was running comes back: no scrollback, no other arbitrary
+programs. Resumed agents and OSC 7577 programs are fresh processes reopening
+their saved state via a resume command, not the processes that were running.
 
 Until you attach to a restored session, the session picker and the sidebar
 mark it `restored`, so you can see which sessions lost their running programs

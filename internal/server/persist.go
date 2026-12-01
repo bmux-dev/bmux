@@ -17,8 +17,9 @@ import (
 
 // Sessions survive server restarts and reboots as layouts, not processes:
 // a restored pane is a fresh login shell in the directory its shell was in.
-// Agents come back through a resume command, a new process that reopens the
-// agent's own conversation. Nothing else that was running is revived.
+// Agents and OSC 7577-capable programs come back through a resume command, a
+// new process that reopens their saved state. Nothing else that was running is
+// revived.
 
 const (
 	stateVersion      = 1
@@ -151,22 +152,40 @@ func (s *session) persistentState() (sessionSnapshot, bool) {
 		if dir, err := processCwd(p.cmd.Process.Pid); err == nil && dir != "" {
 			entry.Dir = dir
 		}
+		oscRec := p.checkOSCResume()
+		settings := currentSettings()
+		if oscRec != nil && !settings.osc7577Allowed(oscRec.argv[0]) {
+			oscRec = nil
+		}
 		p.mu.Lock()
 		detected := p.detected
 		entry.Agent = p.agent
 		if entry.Agent == "" {
 			entry.Agent = detected
 		}
-		if len(p.resume) > 0 {
-			entry.Resume, entry.Reported = append([]string(nil), p.resume...), true
-		} else if argv, ok := currentSettings().resumeFor(detected); ok {
-			entry.Resume = append([]string(nil), argv...)
-		}
+		reportedResume := append([]string(nil), p.resume...)
+		resumeUpdated := p.resumeUpdated
 		p.mu.Unlock()
+		useOSC := oscRec != nil && (len(reportedResume) == 0 || !resumeUpdated.After(oscRec.updated))
+		switch {
+		case useOSC:
+			entry.Resume, entry.Reported = oscRec.argv, true
+			if oscRec.cwd != "" {
+				entry.Dir = oscRec.cwd
+			} else if dir, err := processCwd(oscRec.pid); err == nil && dir != "" {
+				entry.Dir = dir
+			}
+		case len(reportedResume) > 0:
+			entry.Resume, entry.Reported = reportedResume, true
+		default:
+			if argv, ok := settings.resumeFor(detected); ok {
+				entry.Resume = append([]string(nil), argv...)
+			}
+		}
 		// An agent's conversations belong to its own directory, which can
 		// differ from the shell's: restore the pane there. The foreground
 		// group's leader is the job the shell started.
-		if detected != "" {
+		if !useOSC && detected != "" {
 			if group, err := foregroundPTYGroup(p.pty); err == nil && group > 0 {
 				if dir, err := processCwd(group); err == nil && dir != "" {
 					entry.Dir = dir

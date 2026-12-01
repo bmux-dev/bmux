@@ -64,7 +64,7 @@ func runCommand(command string, info protocol.PaneInfo, timeout time.Duration, e
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", format.ExpandShell(command, format.Vars(info)))
 	cmd.Dir = hookDir(info)
-	env := format.ApplyEnv(shellEnv(os.Environ(), info.SessionID, info.Session, info.Pane), info)
+	env := format.ApplyEnv(shellEnv(os.Environ(), info.SessionID, info.Session, info.Pane, ""), info)
 	cmd.Env = append(env, extra...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }

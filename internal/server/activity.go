@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/bmux-dev/bmux/internal/config"
 	"github.com/bmux-dev/bmux/internal/protocol"
 )
 
@@ -105,6 +106,7 @@ func (s *pane) observeAgentLocked(detected string) {
 		// The recognized agent left the foreground: its reports are stale.
 		if detected == "" && s.detected != "" {
 			s.agent, s.agentState, s.resume = "", "", nil
+			s.resumeUpdated = time.Time{}
 			s.quietBlocks = false
 		}
 		s.detected = detected
@@ -184,11 +186,18 @@ func (s *session) sampleAgents() {
 		p.mu.Lock()
 		exited := p.info.Exited
 		quietBlocks := p.quietBlocks
-		detected := p.detected
+		hasOSC := p.oscResume != nil
 		p.mu.Unlock()
-		if exited || (!detect && !quietBlocks) {
+		if exited {
 			continue
 		}
+		if hasOSC {
+			p.checkOSCResume()
+		}
+		if !detect && !quietBlocks {
+			continue
+		}
+		var detected string
 		if detect {
 			var err error
 			detected, err = p.foregroundAgent()
@@ -199,6 +208,47 @@ func (s *session) sampleAgents() {
 		p.mu.Lock()
 		p.observeAgentLocked(detected)
 		p.mu.Unlock()
+	}
+}
+
+// checkOSCResume verifies that any active OSC 7577 record still belongs to a
+// live process in this pane's OS session, clearing stale records once the
+// process exits. Must not be called with pane.mu held.
+func (s *pane) checkOSCResume() *oscResumeRecord {
+	for {
+		s.mu.Lock()
+		rec := s.oscResume
+		if rec == nil {
+			s.mu.Unlock()
+			return nil
+		}
+		pid, birth := rec.pid, rec.birth
+		s.mu.Unlock()
+
+		verifiedBirth, ok := s.owner.verifyProcess(pid, birth)
+
+		s.mu.Lock()
+		if s.oscResume != rec {
+			s.mu.Unlock()
+			continue
+		}
+		if !ok {
+			s.oscResume = nil
+			s.mu.Unlock()
+			return nil
+		}
+		if rec.birth == "" {
+			rec.birth = verifiedBirth
+		}
+		out := &oscResumeRecord{
+			argv:    append([]string(nil), rec.argv...),
+			cwd:     rec.cwd,
+			pid:     rec.pid,
+			birth:   rec.birth,
+			updated: rec.updated,
+		}
+		s.mu.Unlock()
+		return out
 	}
 }
 
@@ -256,34 +306,9 @@ func validateAgentLabel(label string) error {
 	return nil
 }
 
-// Resume commands follow herdr's rules: a plain command name on PATH first,
-// no control characters, at most 64 arguments and 8 KiB.
-const (
-	maxResumeArgs  = 64
-	maxResumeBytes = 8 << 10
-)
-
 func validateResume(argv []string) error {
-	if len(argv) == 0 {
-		return nil
-	}
-	if len(argv) > maxResumeArgs {
-		return fmt.Errorf("resume command must have at most %d arguments", maxResumeArgs)
-	}
-	if argv[0] == "" || strings.ContainsRune(argv[0], '/') {
-		return fmt.Errorf("resume command must start with a command name on PATH, not a path")
-	}
-	total := 0
-	for _, arg := range argv {
-		total += len(arg) + 1
-		for _, r := range arg {
-			if unicode.IsControl(r) {
-				return fmt.Errorf("resume command must not contain control characters")
-			}
-		}
-	}
-	if total > maxResumeBytes {
-		return fmt.Errorf("resume command must be at most %d bytes", maxResumeBytes)
+	if err := config.ValidResume(argv); err != nil {
+		return fmt.Errorf("resume command %w", err)
 	}
 	return nil
 }
@@ -310,6 +335,7 @@ func (s *pane) applyAgentReport(state, label string, resume []string, quietBlock
 	switch state {
 	case "clear":
 		s.agent, s.agentState, s.quietBlocks, s.inputMasked, s.attention, s.resume = "", "", false, false, false, nil
+		s.resumeUpdated = time.Time{}
 		return nil
 	case protocol.AgentWorking, protocol.AgentBlocked, protocol.AgentIdle:
 	default:
@@ -322,6 +348,7 @@ func (s *pane) applyAgentReport(state, label string, resume []string, quietBlock
 	}
 	if len(resume) > 0 {
 		s.resume = append([]string(nil), resume...)
+		s.resumeUpdated = time.Now()
 	}
 	finished := (s.agentState == protocol.AgentWorking || s.quietBlocks) && state == protocol.AgentIdle
 	s.agentState = state

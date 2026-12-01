@@ -167,6 +167,8 @@ var SettingTabs = []SettingTab{
 	{"Sessions", "↻", "\uf1da", slices.Concat(
 		group("Restore",
 			boolSetting("restore.enabled", "Restore sessions", "Save sessions and restore them after restarts", func(c *Config) *bool { return &c.Restore.Enabled }),
+			boolSetting("restore.osc7577", "OSC 7577 resume", "Allow programs to report resume commands via OSC 7577", func(c *Config) *bool { return &c.Restore.OSC7577 }),
+			listSetting("restore.osc7577-allow", "OSC 7577 allowlist", "Restrict OSC 7577 to these commands, comma separated (empty = any)", func(c *Config) *[]string { return &c.Restore.OSC7577Allow }),
 		),
 		group("History",
 			intSetting("scrollback.lines", "Scrollback lines", "History kept per pane, 100-200000", func(c *Config) *int { return &c.Scrollback.Lines }),

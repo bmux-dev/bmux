@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +20,9 @@ type serverSettings struct {
 	agents                    map[string]string // program name -> agent label
 	busySamples, quietSamples int
 	restore                   bool
+	osc7577                   bool
+	osc7577AllowNames         map[string]bool
+	osc7577AllowPaths         map[string]bool
 	resume                    map[string][]string // per-agent override; empty = none
 	passThrough               map[string]bool     // programs that get navigation keys
 	scrollback                int                 // history lines kept per pane
@@ -60,12 +65,27 @@ func settingsFrom(cfg config.Config) *serverSettings {
 	for _, program := range cfg.Keys.PassThrough {
 		passThrough[program] = true
 	}
+	var allowNames, allowPaths map[string]bool
+	if len(cfg.Restore.OSC7577Allow) > 0 {
+		allowNames = make(map[string]bool)
+		allowPaths = make(map[string]bool)
+		for _, entry := range cfg.Restore.OSC7577Allow {
+			if strings.ContainsRune(entry, '/') {
+				allowPaths[entry] = true
+			} else {
+				allowNames[entry] = true
+			}
+		}
+	}
 	settings := &serverSettings{
 		detect:             cfg.Agents.Detect,
 		agents:             agents,
 		busySamples:        samplesFor(cfg.Agents.WorkingAfter.Duration),
 		quietSamples:       samplesFor(cfg.Agents.WaitingAfter.Duration),
 		restore:            cfg.Restore.Enabled,
+		osc7577:            cfg.Restore.OSC7577,
+		osc7577AllowNames:  allowNames,
+		osc7577AllowPaths:  allowPaths,
 		resume:             cfg.Restore.Resume,
 		passThrough:        passThrough,
 		scrollback:         cfg.Scrollback.Lines,
@@ -91,6 +111,19 @@ func (s *serverSettings) resumeFor(agent string) ([]string, bool) {
 	}
 	argv, ok := agentContinue[agent]
 	return argv, ok
+}
+
+func (s *serverSettings) osc7577Allowed(cmd string) bool {
+	if !s.osc7577 {
+		return false
+	}
+	if len(s.osc7577AllowNames) == 0 && len(s.osc7577AllowPaths) == 0 {
+		return true
+	}
+	if strings.ContainsRune(cmd, '/') {
+		return s.osc7577AllowPaths[cmd] || s.osc7577AllowNames[filepath.Base(cmd)]
+	}
+	return s.osc7577AllowNames[cmd]
 }
 
 // LoadSettings reads the config file and applies its server-side settings.

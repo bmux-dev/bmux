@@ -41,7 +41,7 @@ type panePipe struct {
 func startPipe(command string, info protocol.PaneInfo, attach, onExit func(*panePipe)) (*panePipe, error) {
 	cmd := exec.Command("/bin/sh", "-c", format.ExpandShell(command, format.Vars(info)))
 	cmd.Dir = hookDir(info)
-	env := format.ApplyEnv(shellEnv(os.Environ(), info.SessionID, info.Session, info.Pane), info)
+	env := format.ApplyEnv(shellEnv(os.Environ(), info.SessionID, info.Session, info.Pane, ""), info)
 	cmd.Env = append(env, "BMUX_PIPE=1")
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr // the server log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
