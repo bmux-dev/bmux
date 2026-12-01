@@ -2,6 +2,14 @@
 
 All releases during `0.x` are pre-releases on [GitHub Releases](https://github.com/bmux-dev/bmux/releases). When the protocol version changes between releases, run `bmux restart` after upgrading to switch the server onto the new version.
 
+## v0.8.0 — 2026-11-30
+
+- Completed the `v0.8` hardening milestone with Linux interactive QA across Wayland (`wl-copy`), X11 (`xclip`/`xsel`), and multi-terminal SSH sessions.
+- Marked quiet mid-turn Antigravity (`agy`) working panes as `blocked` after `agents.waiting-after` (`QuietBlocks`), and stopped counting `inputEchoWindow`-masked ticks as quiet silence so typing while `agy` (or an unhooked agent) is working never triggers a false `blocked` or `idle` transition.
+- Fixed `bmux update` under `sudo` or without a running socket, preserved dotfile symlinks during atomic config writes, preserved backward search direction with `N` in scrollback search, delivered `run-shell` messages immediately to attached clients, and guarded raw terminal paste while overlays or the sidebar are focused.
+- Moved Homebrew tap updates to run on published non-beta GitHub releases (`scripts/render-homebrew-cask.sh`), lowered `go.mod` to `go 1.26.0`, added `SECURITY.md` with private GitHub Security Advisories reporting, and updated the README, docs, screenshots, social card, and 30fps live-agent demo around `agy`, Codex, and OpenCode.
+- Protocol version 11 unchanged: run `bmux integration install agy` (if using `agy`) and `bmux restart` when convenient to bring the server onto `v0.8.0`.
+
 ## v0.7.7 — 2026-11-26
 
 - Added an opt-in beta release channel (`bmux update --beta`, `--stable`, `[update] channel`, `BMUX_UPDATE_CHANNEL`, and `BMUX_CHANNEL=beta` in `install.sh`) plus a manual `.github/workflows/beta.yml` workflow that builds and publishes pre-releases without touching Homebrew.
