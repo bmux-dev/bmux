@@ -290,3 +290,90 @@ func TestNewSessionPopupFindsOrCreates(t *testing.T) {
 		}
 	})
 }
+
+func TestNewHomeSessionShortcutCreatesFreshHomeSessions(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "alex")
+	t.Setenv("HOME", home)
+	var sessions []protocol.Session
+	socket, requests := fakeStartupRPC(t, func(r protocol.Request) protocol.Response {
+		switch r.Op {
+		case "list":
+			return protocol.Response{Sessions: append([]protocol.Session(nil), sessions...)}
+		case "create":
+			sessions = append(sessions, protocol.Session{Name: r.Name, Dir: r.Dir})
+		}
+		return protocol.Response{}
+	})
+	expectCreateAttach := func(wantName string) {
+		t.Helper()
+		for _, wantOp := range []string{"list", "create", "attach"} {
+			select {
+			case got := <-requests:
+				if got.Op != wantOp {
+					t.Fatalf("op = %q, want %q (%+v)", got.Op, wantOp, got)
+				}
+				if got.Op == "create" {
+					if got.Name != wantName || got.Dir != home || got.Width <= 0 || got.Height <= 0 {
+						t.Fatalf("create = %+v, want name %q dir %q with viewport size", got, wantName, home)
+					}
+				}
+				if got.Op == "attach" && got.Name != wantName {
+					t.Fatalf("attach name = %q, want %q", got.Name, wantName)
+				}
+			case <-time.After(time.Second):
+				t.Fatalf("timed out waiting for %s", wantOp)
+			}
+		}
+	}
+
+	u, _ := sidebarUI(t)
+	u.socket = socket
+
+	// Ctrl-a N (Shift and non-Shift rune forms) creates fresh numbered home sessions.
+	for _, tc := range []struct {
+		mod  tcell.ModMask
+		want string
+	}{
+		{tcell.ModShift, "alex"},
+		{tcell.ModNone, "alex-2"},
+	} {
+		u.key(tcell.NewEventKey(tcell.KeyCtrlA, 0, tcell.ModCtrl))
+		u.key(tcell.NewEventKey(tcell.KeyRune, 'N', tc.mod))
+		expectCreateAttach(tc.want)
+		if u.name != tc.want {
+			t.Fatalf("attached to %q, want %q", u.name, tc.want)
+		}
+	}
+
+	// N in session picker creates a fresh home session and leaves the picker.
+	for _, tc := range []struct {
+		mod  tcell.ModMask
+		want string
+	}{
+		{tcell.ModNone, "alex-3"},
+		{tcell.ModShift, "alex-4"},
+	} {
+		u.picker = true
+		u.key(tcell.NewEventKey(tcell.KeyRune, 'N', tc.mod))
+		expectCreateAttach(tc.want)
+		if u.picker || u.name != tc.want {
+			t.Fatalf("picker=%v name=%q, want false %q", u.picker, u.name, tc.want)
+		}
+	}
+
+	// N in sidebar creates a fresh home session and clears sidebar focus.
+	for _, tc := range []struct {
+		mod  tcell.ModMask
+		want string
+	}{
+		{tcell.ModNone, "alex-5"},
+		{tcell.ModShift, "alex-6"},
+	} {
+		u.sidebarFocus = true
+		u.key(tcell.NewEventKey(tcell.KeyRune, 'N', tc.mod))
+		expectCreateAttach(tc.want)
+		if u.sidebarFocus || u.name != tc.want {
+			t.Fatalf("sidebarFocus=%v name=%q, want false %q", u.sidebarFocus, u.name, tc.want)
+		}
+	}
+}

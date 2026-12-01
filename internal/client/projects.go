@@ -317,6 +317,31 @@ func (u *ui) createFromForm() {
 	}
 }
 
+// openHomeSession immediately creates and attaches to a fresh session in the
+// user's home directory, named after it (like bare bmux in ~).
+func (u *ui) openHomeSession() {
+	u.prefix, u.sidebarFocus = false, false
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		u.notice("cannot determine home directory")
+		return
+	}
+	r, err := Request(u.socket, protocol.Request{Op: "list"})
+	if err != nil {
+		u.notice(err.Error())
+		return
+	}
+	w, h := u.screen.Size()
+	name, err := createDirectorySessionSized(u.socket, home, u.paneViewportWidth(w), paneViewportHeight(h), r.Sessions)
+	if err != nil {
+		u.notice(err.Error())
+		return
+	}
+	if err := u.switchTo(name); err != nil {
+		u.notice(err.Error())
+	}
+}
+
 // startDirectory resolves a typed start directory: ~ is the home directory
 // and relative paths are relative to cwd.
 func startDirectory(input, cwd string) string {

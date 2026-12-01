@@ -120,7 +120,7 @@ func (u *ui) listKey(e *tcell.EventKey) {
 			}
 		}
 	case tcell.KeyRune:
-		if e.Modifiers() != tcell.ModNone {
+		if e.Modifiers()&(tcell.ModCtrl|tcell.ModAlt) != 0 {
 			return
 		}
 		switch e.Rune() {
@@ -130,6 +130,8 @@ func (u *ui) listKey(e *tcell.EventKey) {
 			u.movePicker(-1)
 		case 'n':
 			u.openProjects()
+		case 'N':
+			u.openHomeSession()
 		case 'd':
 			if selected {
 				u.beginDelete(s)
@@ -343,12 +345,15 @@ func (u *ui) pickerFooter(width int) string {
 		return "Type filter · ↑↓ select · Enter finish · Esc clear · Ctrl-u clear"
 	}
 	if width < 45 {
-		return "j/k ↵attach n:new d:kill r:ren / Esc"
+		return "j/k ↵attach n:new N:~ d:kill r:ren / Esc"
 	}
 	if width < 65 {
-		return "j/k Enter:attach n:new d:kill r:rename /:find Esc:back"
+		return "j/k Enter:attach n:new N:~ d:kill r:rename /:find Esc:back"
 	}
-	return "j/k ↑↓ · Enter attach · n new · d terminate · r rename · / search · Esc back"
+	if width < 90 {
+		return "j/k ↑↓ · Enter attach · n new · N ~ · d delete · r rename · / search · Esc back"
+	}
+	return "j/k ↑↓ · Enter attach · n new · N home · d terminate · r rename · / search · Esc back"
 }
 
 func (u *ui) drawPickerPrompt(w, h int) {

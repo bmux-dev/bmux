@@ -521,7 +521,7 @@ const DefaultFile = `# ~/.config/bmux/config.toml
 # layout-even-vertical, layout-main-horizontal, layout-main-vertical,
 # layout-tiled, equalize-layout, new-window, close-window, rename-window,
 # next-window, previous-window, last-window, select-window-1 to
-# select-window-9, scrollback, search-scrollback, sessions, new-session, last-session, previous-session,
+# select-window-9, scrollback, search-scrollback, sessions, new-session, new-home-session, last-session, previous-session,
 # next-session, detach, copy, scroll-up, scroll-down, toggle-sidebar,
 # reload-config, help, integrations, settings, send-prefix. "run-shell COMMAND"
 # runs a shell command for the focused pane, e.g. "run-shell bmux split -- lazygit".
@@ -557,6 +557,7 @@ const DefaultFile = `# ~/.config/bmux/config.toml
 # "h" = "resize-left"       # j down, k up, l right; repeat without the prefix
 # "s" = "sessions"
 # "n" = "new-session"       # find a project or create a session
+# "N" = "new-home-session"  # new session in ~
 # "p" = "last-session"
 # "(" = "previous-session"
 # ")" = "next-session"

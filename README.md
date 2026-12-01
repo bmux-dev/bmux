@@ -163,7 +163,7 @@ Measured against tmux 3.8 on Linux x86_64; reproduce locally with [`scripts/comp
 | Action | Keys or mouse |
 | --- | --- |
 | Session picker | `Ctrl-a s`, or click bottom status line (`/` filters, `j/k` moves, `Enter` attaches) |
-| Project / worktree picker | `Ctrl-a n`, or `bmux project` (`bmux project DIR` attaches/creates directly) |
+| Project / worktree picker | `Ctrl-a n`, or `bmux project` (`bmux project DIR` attaches/creates directly); `Ctrl-a N` opens a fresh session in `~` |
 | Split side by side / stacked | `Ctrl-a \|` / `Ctrl-a -` |
 | Focus pane / enter sidebar | `Ctrl-h/j/k/l`, `Ctrl-a` arrows, click (`Ctrl-h` from leftmost pane enters sidebar) |
 | Zoom / close pane | `Ctrl-a m` / `Ctrl-a x` (asks first if a program is running) |
@@ -185,7 +185,7 @@ Measured against tmux 3.8 on Linux x86_64; reproduce locally with [`scripts/comp
 | Pane to new / last window | `Ctrl-a !` / `Ctrl-a @` |
 | Preset layouts / equalize | `Ctrl-a Space` (`Ctrl-a Alt-1…5`) / `Ctrl-a E` |
 | Resize divider | `Ctrl-a h/j/k/l`, repeat `h/j/k/l` within 1s, or drag divider |
-| Toggle / drive sidebar | `Ctrl-a b`; inside sidebar: click row, or `j/k`, `Enter`/`l`, `n` new, `d` delete, `Esc` |
+| Toggle / drive sidebar | `Ctrl-a b`; inside sidebar: click row, or `j/k`, `Enter`/`l`, `n` new, `N` home, `d` delete, `Esc` |
 | Copy / keyboard scrollback | `Ctrl-a y` copies selection; `Ctrl-a v` then vi moves, `v`/`V`/`Ctrl-v`, `y` |
 | Scroll history | Mouse wheel or `Shift-PageUp`/`PageDown` |
 | Paste / reload config | Terminal paste shortcut / `Ctrl-a r` |

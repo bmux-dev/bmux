@@ -130,3 +130,25 @@ func TestStatusLineHelpFollowsBindings(t *testing.T) {
 		t.Fatalf("rebound footer: %q", footer)
 	}
 }
+
+func TestNewHomeSessionBindingInHelpAndRebind(t *testing.T) {
+	u, _ := sidebarUI(t)
+	u.applySettings(config.Default())
+	help := strings.Join(u.helpLines(), "\n")
+	if !strings.Contains(help, "Ctrl-a N") || !strings.Contains(help, "new session in your home directory") {
+		t.Fatalf("help missing Ctrl-a N:\n%s", help)
+	}
+	u.applySettings(rebound(t, `[keys.prefix]
+"N" = "none"
+"H" = "new-home-session"
+`))
+	u.key(tcell.NewEventKey(tcell.KeyCtrlA, 0, tcell.ModCtrl))
+	u.key(tcell.NewEventKey(tcell.KeyRune, 'N', tcell.ModShift))
+	if !strings.HasPrefix(u.message, "Ctrl-a:") {
+		t.Fatalf("unbound Ctrl-a N did not show prefix help: %q", u.message)
+	}
+	reboundHelp := strings.Join(u.helpLines(), "\n")
+	if strings.Contains(reboundHelp, "Ctrl-a N") || !strings.Contains(reboundHelp, "Ctrl-a H") {
+		t.Fatalf("rebound help unexpected:\n%s", reboundHelp)
+	}
+}
