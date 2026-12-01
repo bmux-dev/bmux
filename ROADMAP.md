@@ -8,9 +8,8 @@ agent status sidebar, and modeless mouse selection, with no plugin manager.
 
 | | Version | Focus |
 | --- | --- | --- |
-| **Shipped** | [v0.7.7](#already-built) | `scrollback.max-mb` memory cap, security hardening, opt-in beta release channel, Ctrl-click SSH copy ([Releases](https://github.com/bmux-dev/bmux/releases)) |
-| **Now** | [v0.8](#v08-hardening) | Everything 1.0 needs: memory caps, bug fixes, compatibility, quality |
-| **Later** | [v1.0](#v10-stable) | v0.8, once it's stable: no new features |
+| **Shipped** | [v0.8.0](#already-built) | Hardening milestone complete: `agy` mid-turn blocked detection, input-echo silence fix, updater & symlink fixes, `SECURITY.md` ([Releases](https://github.com/bmux-dev/bmux/releases)) |
+| **Now** | [v1.0](#v10-stable) | v0.8, once it's stable in daily use: no new features |
 | | [Ideas](#ideas) | Worktree actions, popups, hints, multi-client, notifications |
 
 ## v0.8: hardening
@@ -25,7 +24,7 @@ Sizes are rough: **S** is a day or less, **M** a few days, **L** a week or more.
 | --- | --- | --- | --- |
 | Scrollback memory caps | M | Done | Configurable `scrollback.max-mb` per-pane byte cap (default 64 MiB, `0` = unlimited) in `internal/vt` and `config.toml` ([#157](https://github.com/bmux-dev/bmux/issues/157)), building on v0.7.5's 4.5× cell-memory reduction |
 | Open bugs & CI stability | S | Done | Ctrl-click over SSH or headless sessions copies unwrapped links via OSC 52 ([#183](https://github.com/bmux-dev/bmux/issues/183)); fixed `TestAttachedClientFocusControlsViewing` FIFO barrier ([#150](https://github.com/bmux-dev/bmux/issues/150)) |
-| Linux interactive QA | S | In progress | End-to-end Wayland (`wl-copy`) and X11 (`xclip`/`xsel`) clipboard and multi-terminal SSH verification |
+| Linux interactive QA | S | Done | End-to-end Wayland (`wl-copy`) and X11 (`xclip`/`xsel`) clipboard and multi-terminal SSH verification |
 | Project hygiene | S | Done | Root [CONTRIBUTING.md](https://github.com/bmux-dev/bmux/blob/main/CONTRIBUTING.md) and `.github/` issue/PR templates (full guide on the [docs site](https://bmux-dev.github.io/bmux/project/contributing/)) |
 | Compatibility promise | M | Done | Save files, configs, and commands tested per release in `testdata/releases` ([#112](https://github.com/bmux-dev/bmux/issues/112), [#114](https://github.com/bmux-dev/bmux/issues/114); `v0.7.3` omitted as identical to `v0.7.2`). See [Compatibility](https://bmux-dev.github.io/bmux/reference/compatibility/) |
 | Quality & performance | L | Done | Fuzzing for session requests, parsers, and emulator input ([#133](https://github.com/bmux-dev/bmux/issues/133)), `esctest` conformance (`scripts/esctest.sh`), tmux benchmark suite (`scripts/compare-tmux.py`), and v0.7.5 performance overhaul ([#190](https://github.com/bmux-dev/bmux/pull/190)) |
@@ -89,6 +88,7 @@ Worth doing, not yet scheduled. Open or upvote an issue if one matters to you.
 
 | Milestone | Highlights |
 | --- | --- |
+| **v0.8.0** | Completed v0.8 hardening milestone (Linux interactive QA); `agy` quiet mid-turn blocked detection & input-masked silence fix; `sudo bmux update`, dotfile symlink config writes, scrollback `N` direction, immediate `run-shell` notices, and modal paste guards; `SECURITY.md`, Go 1.26+, publish-triggered Homebrew tap, and refreshed live-agent demo ([#244](https://github.com/bmux-dev/bmux/pull/244), [#246](https://github.com/bmux-dev/bmux/pull/246), [#248](https://github.com/bmux-dev/bmux/pull/248), [#250](https://github.com/bmux-dev/bmux/pull/250), [#252](https://github.com/bmux-dev/bmux/pull/252)) |
 | **v0.7.7** | Hard per-pane `scrollback.max-mb` memory cap; opt-in beta release channel (`bmux update --beta`/`--stable`); shell/VT/Kitty/layout security hardening; Ctrl-click OSC 52 link copy ([#226](https://github.com/bmux-dev/bmux/pull/226), [#227](https://github.com/bmux-dev/bmux/pull/227), [#231](https://github.com/bmux-dev/bmux/pull/231)–[#237](https://github.com/bmux-dev/bmux/pull/237), [#239](https://github.com/bmux-dev/bmux/pull/239)) |
 | **v0.7.6** | First-class Antigravity (`agy`) detection, hooks, skill, and `agy --continue` restore; Homebrew cask tap (`brew install --cask bmux-dev/tap/bmux`); `github.com/bmux-dev/bmux` module migration; redesigned docs site and demo |
 | **v0.7.5** | 6.9× faster build output (`200k` lines in `0.06 s`), `~1.5 ms` median echo latency, `~4.5×` lower scrollback RAM (`26 MiB` vs `115 MiB`), `0 Hz` idle redraws, and Protocol v11 row deltas ([#190](https://github.com/bmux-dev/bmux/pull/190)) |
