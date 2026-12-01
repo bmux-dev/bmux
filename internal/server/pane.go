@@ -61,8 +61,11 @@ type pane struct {
 	activeSamples, quietSamples   int
 	lastInput                     time.Time
 	resume                        []string // reported resume command, or nil
-	clipboard                     string   // latest OSC 52 write, for attached clients
-	clipboardSeq                  uint64   // its clipboardWrites number, 0 if none
+	resumeUpdated                 time.Time
+	oscToken                      string           // per-pane OSC7577_TOKEN; never persisted or logged
+	oscResume                     *oscResumeRecord // latest verified OSC 7577 record
+	clipboard                     string           // latest OSC 52 write, for attached clients
+	clipboardSeq                  uint64           // its clipboardWrites number, 0 if none
 	graphics                      *graphics.Pane
 	graphicsOK                    atomic.Bool // some attached client can display images
 	// agentHook runs the agent-blocked and agent-idle hooks; set by the
@@ -105,10 +108,16 @@ func newPane(sessionID uint64, name, dir, shell string, width, height, paneID in
 	s.trackNotifications()
 	s.trackPrompts()
 	s.trackClipboard()
+	if currentSettings().osc7577 {
+		if tok, err := generateOSC7577Token(); err == nil {
+			s.oscToken = tok
+		}
+	}
+	s.trackOSC7577()
 	s.trackGraphics(images)
 	s.cmd = exec.Command(shell, "-l")
 	s.cmd.Dir = dir
-	s.cmd.Env = shellEnv(os.Environ(), sessionID, name, paneID)
+	s.cmd.Env = shellEnv(os.Environ(), sessionID, name, paneID, s.oscToken)
 	f, err := pty.StartWithSize(s.cmd, &pty.Winsize{Cols: uint16(width), Rows: uint16(height)})
 	if err != nil {
 		_ = s.term.InputPipe().(io.Closer).Close()
@@ -150,20 +159,25 @@ func newPane(sessionID uint64, name, dir, shell string, width, height, paneID in
 
 // BMUX_PANE mirrors tmux's TMUX_PANE: editors inside a pane can identify
 // themselves back to the server, e.g. for edge-crossing navigation. Incoming
-// values of these variables are stripped, never trusted from the outer shell.
-// BMUX_SESSION is the name when the pane started; BMUX_SESSION_ID survives renames.
-func shellEnv(env []string, sessionID uint64, name string, paneID int) []string {
-	result := make([]string, 0, len(env)+4)
+// values of these variables (and OSC7577_TOKEN) are stripped, never trusted
+// from the outer shell. BMUX_SESSION is the name when the pane started;
+// BMUX_SESSION_ID survives renames.
+func shellEnv(env []string, sessionID uint64, name string, paneID int, oscToken string) []string {
+	result := make([]string, 0, len(env)+5)
 	for _, entry := range env {
 		key, _, _ := strings.Cut(entry, "=")
 		switch key {
-		case "TERM", "COLORTERM", "BMUX_SESSION", "BMUX_SESSION_ID", "BMUX_PANE", "TMUX", "TMUX_PANE":
+		case "TERM", "COLORTERM", "BMUX_SESSION", "BMUX_SESSION_ID", "BMUX_PANE", "TMUX", "TMUX_PANE", "OSC7577_TOKEN":
 			continue
 		}
 		result = append(result, entry)
 	}
-	return append(result, "TERM=xterm-256color", "COLORTERM=truecolor",
+	result = append(result, "TERM=xterm-256color", "COLORTERM=truecolor",
 		"BMUX_SESSION="+name, "BMUX_SESSION_ID="+strconv.FormatUint(sessionID, 10), "BMUX_PANE="+strconv.Itoa(paneID))
+	if oscToken != "" {
+		result = append(result, "OSC7577_TOKEN="+oscToken)
+	}
+	return result
 }
 
 func dimensions(w, h int) (int, int) {

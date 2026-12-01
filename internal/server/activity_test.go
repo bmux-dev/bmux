@@ -129,7 +129,7 @@ func TestAgentReportsDriveStateAndAttention(t *testing.T) {
 			t.Fatalf("accepted state %q label %q", bad.state, bad.label)
 		}
 	}
-	for _, bad := range [][]string{{"/usr/bin/claude"}, {""}, {"claude", "a\nb"}, make([]string, 65)} {
+	for _, bad := range [][]string{{"./claude"}, {"/usr/bin/../claude"}, {""}, {"claude", "a\nb"}, make([]string, 65)} {
 		if err := s.reportAgent(1, protocol.AgentIdle, "", bad); err == nil {
 			t.Fatalf("accepted resume command %q", bad)
 		}

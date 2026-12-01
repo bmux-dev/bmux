@@ -359,7 +359,19 @@ files from before windows hold one `layout`, read as the only window; it's
 never written. Resume commands are typed into the new shell with the `type`
 pane operation, which bypasses bracketed paste so the shell runs it. Built-in
 "continue latest" commands are deduplicated per directory; reported ones are
-exact. Only layouts, directories and agent conversations return.
+exact. Only layouts, directories, agent conversations and OSC 7577-reported
+commands return (as fresh processes).
+
+Each pane strips any inherited `OSC7577_TOKEN` and receives a fresh 256-bit
+random `OSC7577_TOKEN` in its shell environment when `restore.osc7577` is on
+(never logged or persisted). OSC 7577 sequences are parsed in-memory inside the
+emulator handler using a constant-time SHA-256 MAC check against `:mac=<hex>`,
+a ±60 s timestamp window, strict base64 `argv`/`cwd` validation (plain command
+names or clean absolute paths), and session/start-time PID ownership checks
+outside `pane.mu` (clearing stale records on `clear=1` or process exit). When
+both exist on a pane, the more recent reported command (`bmux agent --resume` vs
+OSC 7577) takes precedence over `[restore.resume]` overrides and built-in
+defaults.
 
 `shutdown` is accepted before the protocol version check so any newer binary
 can stop an older server. `daemon.Stop` waits for `server.lock`, not just the

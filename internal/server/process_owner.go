@@ -43,6 +43,23 @@ func (o processOwner) members() []processIdentity {
 	return result
 }
 
+// verifyProcess reports whether pid is a live (non-zombie) process in this
+// pane's OS session and, when birth is non-empty, still has that start
+// identity (defeating PID reuse).
+func (o processOwner) verifyProcess(pid int, birth string) (string, bool) {
+	if o.birth == "" || pid <= 0 {
+		return "", false
+	}
+	p, err := inspectProcess(pid)
+	if err != nil || p.zombie || p.sid != o.sid || p.birth == "" {
+		return "", false
+	}
+	if birth != "" && p.birth != birth {
+		return "", false
+	}
+	return p.birth, true
+}
+
 func (o processOwner) signal(sig unix.Signal) {
 	for _, p := range o.members() {
 		current, err := inspectProcess(p.pid)

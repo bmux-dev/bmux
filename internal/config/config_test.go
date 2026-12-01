@@ -30,7 +30,7 @@ func TestMissingFileGivesDefaults(t *testing.T) {
 
 // The documented file must match the real defaults once uncommented.
 func TestDefaultFileDocumentsTheDefaults(t *testing.T) {
-	setting := regexp.MustCompile(`(?m)^# ([a-z-]+ = .*)$`)
+	setting := regexp.MustCompile(`(?m)^# ([a-z0-9-]+ = .*)$`)
 	uncommented := setting.ReplaceAllString(DefaultFile, "$1")
 	if uncommented == DefaultFile {
 		t.Fatal("no settings found")
@@ -38,6 +38,7 @@ func TestDefaultFileDocumentsTheDefaults(t *testing.T) {
 	cfg, err := Load(write(t, uncommented), noEnv)
 	want := Default()
 	want.Agents.Extra = []string{}
+	want.Restore.OSC7577Allow = []string{}
 	want.Keys = Keys{PassThrough: []string{}, Root: map[string]string{}, Prefix: map[string]string{}}
 	want.Restore.Resume = map[string][]string{"claude": {"claude", "--continue"}, "codex": {"codex", "resume", "--last"}}
 	want.Hooks = map[string][]string{"agent-blocked": {`notify-send 'bmux' "$BMUX_SESSION: $BMUX_PANE_AGENT needs you"`}}
@@ -85,6 +86,8 @@ waiting-after = "1500ms"
 
 [restore]
 enabled = false
+osc7577 = false
+osc7577-allow = ["nvim", "/opt/homebrew/bin/lazygit"]
 
 [restore.resume]
 claude = ["claude", "--continue", "--model", "opus"]
@@ -105,7 +108,8 @@ max-mb = 0
 	if cfg.Prefix != "C-b" || cfg.Theme != "light" || cfg.UI.Accent != "#aabbcc" || cfg.UI.AgentColors.Waiting != "#00ff00" ||
 		cfg.Sidebar != (Sidebar{Show: false, Width: 30, MinScreenWidth: 100}) || cfg.Sound.Ready != filepath.Join(home, "sounds/done.aiff") ||
 		!reflect.DeepEqual(cfg.Agents.Extra, []string{"myagent"}) || cfg.Agents.WorkingAfter.Duration != 3*time.Second ||
-		cfg.Agents.WaitingAfter.Duration != 1500*time.Millisecond || cfg.Restore.Enabled ||
+		cfg.Agents.WaitingAfter.Duration != 1500*time.Millisecond || cfg.Restore.Enabled || cfg.Restore.OSC7577 ||
+		!reflect.DeepEqual(cfg.Restore.OSC7577Allow, []string{"nvim", "/opt/homebrew/bin/lazygit"}) ||
 		len(cfg.Restore.Resume["codex"]) != 0 || cfg.Restore.Resume["claude"][3] != "opus" || cfg.Projects.StartDir != "~/work" ||
 		cfg.Scrollback.Lines != 5000 || cfg.Scrollback.MaxMB != 0 {
 		t.Fatalf("settings: %+v", cfg)
@@ -135,8 +139,10 @@ ready = "relative.aiff"
 extra = ["", "/usr/bin/agent", "ok"]
 waiting_after = "10ms"
 waiting-after = "10ms"
+[restore]
+osc7577-allow = ["", "./bad", "/usr/bin/../evil", "nvim", "/opt/homebrew/bin/lazygit"]
 [restore.resume]
-claude = ["/usr/local/bin/claude"]
+claude = ["./claude"]
 [projects]
 start-dir = "work"
 [scrollback]
@@ -145,7 +151,7 @@ max-mb = 2048
 	if err == nil {
 		t.Fatal("invalid settings accepted silently")
 	}
-	for _, want := range []string{"prefix", `unknown setting "colour"`, `unknown setting "agents.waiting_after"`, `theme "neon"`, "ui.accent", "ui.graphics", "sidebar.width", "sound file", "agents.extra", "agents.waiting-after", "restore.resume.claude", "projects.start-dir", "scrollback.max-mb"} {
+	for _, want := range []string{"prefix", `unknown setting "colour"`, `unknown setting "agents.waiting_after"`, `theme "neon"`, "ui.accent", "ui.graphics", "sidebar.width", "sound file", "agents.extra", "agents.waiting-after", "restore.osc7577-allow", "restore.resume.claude", "projects.start-dir", "scrollback.max-mb"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error doesn't mention %s: %v", want, err)
 		}
@@ -153,6 +159,7 @@ max-mb = 2048
 	d := Default()
 	if cfg.Prefix != d.Prefix || cfg.Theme != d.Theme || cfg.UI.Accent != d.UI.Accent || cfg.UI.Graphics != d.UI.Graphics || cfg.Sidebar.Width != d.Sidebar.Width ||
 		cfg.Sound.Ready != "" || !reflect.DeepEqual(cfg.Agents.Extra, []string{"ok"}) || cfg.Agents.WaitingAfter != d.Agents.WaitingAfter ||
+		!reflect.DeepEqual(cfg.Restore.OSC7577Allow, []string{"nvim", "/opt/homebrew/bin/lazygit"}) ||
 		cfg.Restore.Resume["claude"] != nil || cfg.Projects.StartDir != d.Projects.StartDir || cfg.Scrollback.MaxMB != d.Scrollback.MaxMB {
 		t.Fatalf("invalid settings not reset: %+v", cfg)
 	}
@@ -347,13 +354,28 @@ func TestValidResumeMatchesServerLimits(t *testing.T) {
 	for i := range tooMany {
 		tooMany[i] = "x"
 	}
-	for _, argv := range [][]string{tooMany, {"claude", strings.Repeat("a", 8<<10)}} {
+	for _, argv := range [][]string{
+		tooMany,
+		{"claude", strings.Repeat("a", 8<<10)},
+		{"./claude"},
+		{"../claude"},
+		{"bin/claude"},
+		{"/usr/bin/../evil"},
+		{"/"},
+		{"/usr/bin/"},
+		{"."},
+		{".."},
+		{"\xffclaude"},
+		{"claude", "\xff"},
+	} {
 		if err := ValidResume(argv); err == nil {
-			t.Errorf("accepted %d args, %d bytes", len(argv), len(strings.Join(argv, " ")))
+			t.Errorf("accepted invalid resume %q", argv)
 		}
 	}
-	if err := ValidResume([]string{"claude", "--continue"}); err != nil {
-		t.Fatal(err)
+	for _, argv := range [][]string{{"claude", "--continue"}, {"/usr/local/bin/claude", "--continue"}} {
+		if err := ValidResume(argv); err != nil {
+			t.Fatalf("rejected valid resume %q: %v", argv, err)
+		}
 	}
 }
 

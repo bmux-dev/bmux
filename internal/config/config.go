@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 )
@@ -95,6 +96,12 @@ type Agents struct {
 
 type Restore struct {
 	Enabled bool `toml:"enabled"`
+	// OSC7577 generates a per-pane OSC7577_TOKEN and accepts signed OSC 7577
+	// program resume reports.
+	OSC7577 bool `toml:"osc7577"`
+	// OSC7577Allow restricts OSC 7577 to these command names or clean absolute
+	// paths; empty allows any token-verified command.
+	OSC7577Allow []string `toml:"osc7577-allow"`
 	// Resume replaces an agent's built-in resume command; an empty list
 	// restores that agent's panes as plain shells.
 	Resume map[string][]string `toml:"resume"`
@@ -161,7 +168,7 @@ func Default() Config {
 		Sidebar:    Sidebar{Show: true, Width: 24, MinScreenWidth: 80},
 		Sound:      Sound{Enabled: true},
 		Agents:     Agents{Detect: true, WorkingAfter: Duration{2 * time.Second}, WaitingAfter: Duration{2 * time.Second}},
-		Restore:    Restore{Enabled: true},
+		Restore:    Restore{Enabled: true, OSC7577: true},
 		Projects:   Projects{Roots: []string{"~/code", "~/src", "~/projects", "~/dev"}, Depth: 3},
 		Scrollback: Scrollback{Lines: 10000, MaxMB: DefaultScrollbackMaxMB},
 		Update:     Update{Check: true, Channel: "stable"},
@@ -256,20 +263,46 @@ func PrefixKey(prefix string) (rune, error) {
 	return 0, fmt.Errorf("prefix %q must be a Ctrl-letter like \"C-a\"", prefix)
 }
 
+// Limits shared with server resume command validation.
+const (
+	MaxResumeArgs  = 64
+	MaxResumeBytes = 8 << 10
+)
+
+// ValidResumeProgram reports whether cmd is a plain command name on PATH or a
+// clean absolute path (not "." or "..", relative, or containing control chars).
+func ValidResumeProgram(cmd string) bool {
+	if cmd == "" || !utf8.ValidString(cmd) {
+		return false
+	}
+	for _, r := range cmd {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	if !strings.ContainsRune(cmd, '/') {
+		return cmd != "." && cmd != ".."
+	}
+	return strings.HasPrefix(cmd, "/") && len(cmd) > 1 && !strings.HasSuffix(cmd, "/") && filepath.Clean(cmd) == cmd
+}
+
 // ValidResume follows the server's rules for resume commands, limits
 // included, so a config the server would refuse is reported here.
 func ValidResume(argv []string) error {
 	if len(argv) == 0 {
 		return nil
 	}
-	if len(argv) > 64 {
-		return fmt.Errorf("must have at most 64 arguments")
+	if len(argv) > MaxResumeArgs {
+		return fmt.Errorf("must have at most %d arguments", MaxResumeArgs)
 	}
-	if argv[0] == "" || strings.ContainsRune(argv[0], '/') {
-		return fmt.Errorf("must start with a command name on PATH")
+	if !ValidResumeProgram(argv[0]) {
+		return fmt.Errorf("must start with a command name on PATH or clean absolute path")
 	}
 	total := 0
 	for _, arg := range argv {
+		if !utf8.ValidString(arg) {
+			return fmt.Errorf("must be valid UTF-8")
+		}
 		total += len(arg) + 1
 		for _, r := range arg {
 			if unicode.IsControl(r) {
@@ -277,8 +310,8 @@ func ValidResume(argv []string) error {
 			}
 		}
 	}
-	if total > 8<<10 {
-		return fmt.Errorf("must be at most %d bytes", 8<<10)
+	if total > MaxResumeBytes {
+		return fmt.Errorf("must be at most %d bytes", MaxResumeBytes)
 	}
 	return nil
 }
@@ -369,6 +402,15 @@ func (c *Config) repair() []string {
 		extra = append(extra, name)
 	}
 	c.Agents.Extra = extra
+	allow := c.Restore.OSC7577Allow[:0]
+	for _, name := range c.Restore.OSC7577Allow {
+		if !ValidResumeProgram(name) {
+			bad("restore.osc7577-allow %q must be a command name or clean absolute path", name)
+			continue
+		}
+		allow = append(allow, name)
+	}
+	c.Restore.OSC7577Allow = allow
 	for agent, argv := range c.Restore.Resume {
 		if err := ValidResume(argv); err != nil {
 			bad("restore.resume.%s %v", agent, err)
@@ -489,6 +531,8 @@ const DefaultFile = `# ~/.config/bmux/config.toml
 
 [restore]
 # enabled = true            # save sessions and restore them after restarts
+# osc7577 = true            # let programs report resume commands via OSC 7577
+# osc7577-allow = []        # restrict OSC 7577 to these commands; [] = any
 
 [restore.resume]            # per-agent resume command; [] = plain shell
 # claude = ["claude", "--continue"]
